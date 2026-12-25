@@ -71,6 +71,20 @@ describe("keys page", () => {
     expect(listHtml).not.toMatch(/>[0-9a-f]{64}</); // secrets never listed
   });
 
+  it("escapes the activity title in the embed code and AI prompt", async () => {
+    const res = await SELF.fetch("https://proof.test/dashboard/keys", {
+      method: "POST",
+      headers: { ...ADMIN, "Content-Type": "application/x-www-form-urlencoded", Origin: "https://proof.test" },
+      body: new URLSearchParams({ label: 'Say "hi" & <wave>' }).toString(),
+    });
+    expect(res.status).toBe(200);
+    const copied = (await res.text())
+      .replaceAll("&quot;", '"').replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+    expect(copied.split('data-name="Say &quot;hi&quot; &amp; &lt;wave&gt;"')).toHaveLength(3);
+    expect(copied).toContain('<script src="https://proof.test/p.js"\n        data-activity="say-hi-wave"\n');
+    expect(copied).toContain('data-tracking="notice"></script>');
+  });
+
   it("mints a read key via the form and shows read-only examples", async () => {
     const res = await SELF.fetch("https://proof.test/dashboard/keys", {
       method: "POST",

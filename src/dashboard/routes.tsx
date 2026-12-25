@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { Hono } from "hono";
+import { html } from "hono/html";
 import { mintKey } from "../auth";
 import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
@@ -634,11 +635,11 @@ export function KeysPage(props: {
             <>
               <p>Embed sample:</p>
               <pre>
-                <code>{`<script src="${props.origin}/p.js"\n        data-activity="${props.minted.activitySlug}"\n        data-name="${props.minted.label}"\n        data-key="${props.minted.id}:${props.minted.secret}"\n        data-identity="${props.minted.identityMode === "named" ? "ask" : props.minted.identityMode}"\n        data-tracking="${props.minted.trackingMode}"></script>`}</code>
+                <code>{String(html`<script src="${props.origin}/p.js"\n        data-activity="${props.minted.activitySlug}"\n        data-name="${props.minted.label}"\n        data-key="${props.minted.id}:${props.minted.secret}"\n        data-identity="${props.minted.identityMode === "named" ? "ask" : props.minted.identityMode}"\n        data-tracking="${props.minted.trackingMode}"></script>`)}</code>
               </pre>
               <p>Or paste this prompt into your AI builder (Claude, ChatGPT, Gemini):</p>
               <pre>
-                <code>Add Proof learning tracking to my page. Fetch {props.origin}/llms.txt and follow its instructions exactly. Use data-key="{props.minted.id}:{props.minted.secret}", data-activity="{props.minted.activitySlug}", and data-name="{props.minted.label}".</code>
+                <code>Add Proof learning tracking to my page. Fetch {props.origin}/llms.txt and follow its instructions exactly. Use data-key="{props.minted.id}:{props.minted.secret}", data-activity="{props.minted.activitySlug}", and {String(html`data-name="${props.minted.label}"`)}.</code>
               </pre>
             </>
           ) : (
