@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { Hono } from "hono";
 import { html } from "hono/html";
-import { mintKey } from "../auth";
+import { isIdentityMode, mintKey } from "../auth";
 import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
 import type { DayCount, FunnelStep, TimelineRow } from "../storage/types";
@@ -834,7 +834,7 @@ dashboardRoutes.post("/keys", async (c) => {
       );
     }
   }
-  if (!["anonymous", "named", "token"].includes(values.identityMode)) {
+  if (!isIdentityMode(values.identityMode)) {
     return fail("identityMode", "Learner identity must be anonymous, named, or token.");
   }
   const identityMode = values.identityMode;

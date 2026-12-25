@@ -50,6 +50,10 @@ export async function mintKey(
   return { id, secret };
 }
 
+export function isIdentityMode(value: unknown): value is "anonymous" | "named" | "token" {
+  return value === "anonymous" || value === "named" || value === "token";
+}
+
 export function timingSafeEqualStr(a: string, b: string): boolean {
   // Compare fixed-length hex digests without early exit.
   if (a.length !== b.length) return false;

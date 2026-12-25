@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import snippetJs from "./generated/p.js.txt";
 import { cors } from "hono/cors";
-import { adminAuth, keyAuth, mintKey, parseBasicAuth, readAuth } from "./auth";
+import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, readAuth } from "./auth";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
 import { clientNetwork, platformRateLimit, rateLimit } from "./ratelimit";
@@ -219,10 +219,14 @@ app.post("/admin/keys", adminPlatformLimit, adminAuth, async (c) => {
   }
   const activityScope = typeof input.activityScope === "string" ? input.activityScope.trim() : null;
   const allowedOrigin = typeof input.allowedOrigin === "string" ? input.allowedOrigin.trim() : null;
-  const dailyLimit = typeof input.dailyLimit === "number" ? Math.floor(input.dailyLimit) : 10000;
-  const identityMode = input.identityMode === "named" || input.identityMode === "token"
-    ? input.identityMode
-    : "anonymous";
+  if (input.dailyLimit != null && typeof input.dailyLimit !== "number") {
+    return c.json({ error: "dailyLimit must be a number.", docs: ERROR_DOCS }, 400);
+  }
+  const dailyLimit = Math.floor(input.dailyLimit ?? 10000);
+  const identityMode = input.identityMode ?? "anonymous";
+  if (!isIdentityMode(identityMode)) {
+    return c.json({ error: 'identityMode must be "anonymous", "named" or "token".', docs: ERROR_DOCS }, 400);
+  }
   const parseUrl = (value: string) => {
     try { return new URL(value); } catch { return null; }
   };
