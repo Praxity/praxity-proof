@@ -3,10 +3,10 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import snippetJs from "./generated/p.js.txt";
 import { cors } from "hono/cors";
-import { adminAuth, keyAuth, mintKey, readAuth } from "./auth";
+import { adminAuth, keyAuth, mintKey, parseBasicAuth, readAuth } from "./auth";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
-import { platformRateLimit, rateLimit } from "./ratelimit";
+import { clientNetwork, platformRateLimit, rateLimit } from "./ratelimit";
 import { ingestStatements } from "./xapi/ingest";
 import { LLMS_TXT } from "./llms";
 import { aboutHandler } from "./about";
@@ -144,9 +144,14 @@ function parseKeyKind(raw: unknown): KeyKind | null {
 }
 
 const ingestPlatformLimit = platformRateLimit("INGEST_RATE_LIMITER", (c) => c.get("keyId"));
-const adminPlatformLimit = platformRateLimit("ADMIN_RATE_LIMITER", (c) => {
-  return c.req.header("CF-Connecting-IP") ?? "unknown";
-});
+const adminPlatformLimit = platformRateLimit("ADMIN_RATE_LIMITER", (c) =>
+  clientNetwork(c.req.header("CF-Connecting-IP")));
+const passwordPlatformLimit = platformRateLimit("PASSWORD_RATE_LIMITER", (c) =>
+  clientNetwork(c.req.header("CF-Connecting-IP")));
+const adminPasswordLimit: MiddlewareHandler<{ Bindings: Env; Variables: { keyId: string } }> = (c, next) =>
+  parseBasicAuth(c.req.header("Authorization") ?? null)?.user === "admin"
+    ? passwordPlatformLimit(c, next)
+    : next();
 
 async function ingest(c: Context<Ctx>, body: unknown) {
   const storage = new D1Storage(c.env.DB);
@@ -206,6 +211,11 @@ app.post("/admin/keys", adminPlatformLimit, adminAuth, async (c) => {
     return c.json({ error: 'Key kind must be "ingest" or "read".', docs: ERROR_DOCS }, 400);
   }
   const input = body as Record<string, unknown>;
+  for (const field of ["activityScope", "allowedOrigin"]) {
+    if (input[field] != null && typeof input[field] !== "string") {
+      return c.json({ error: `${field} must be a string.`, docs: ERROR_DOCS }, 400);
+    }
+  }
   const activityScope = typeof input.activityScope === "string" ? input.activityScope.trim() : null;
   const allowedOrigin = typeof input.allowedOrigin === "string" ? input.allowedOrigin.trim() : null;
   const dailyLimit = typeof input.dailyLimit === "number" ? Math.floor(input.dailyLimit) : 10000;
@@ -285,14 +295,13 @@ app.use("/dashboard", async (c, next) => {
   await next();
   c.res.headers.set("Cache-Control", "no-store");
 });
-app.use("/dashboard/*", adminAuth);
-app.use("/dashboard", adminAuth);
+app.use("/dashboard/*", adminPasswordLimit, adminAuth);
 app.route("/dashboard", dashboardRoutes);
 app.use("/api/*", async (c, next) => {
   await next();
   c.res.headers.set("Cache-Control", "no-store");
 });
-app.use("/api/*", readAuth);
+app.use("/api/*", adminPasswordLimit, readAuth);
 app.route("/api", apiRoutes);
 
 export default {
