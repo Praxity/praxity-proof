@@ -6,6 +6,7 @@ import { D1Storage } from "../src/storage/d1";
 import { ingestStatements } from "../src/xapi/ingest";
 import { bridgeSession } from "./fixtures/bridge-session";
 import { ADMIN } from "./helpers";
+import readme from "../README.md?raw";
 
 const IRI = "https://proof.test/a/api-quiz";
 const STEPLESS_IRI = "https://proof.test/a/api-stepless";
@@ -234,4 +235,18 @@ describe("summary JSON API", () => {
     expect(res.status).toBe(401);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
   });
+});
+
+it("links errors to README sections that exist", async () => {
+  const urls = [
+    ["https://proof.test/api/activity", ADMIN],
+    ["https://proof.test/xapi/statements", {}],
+  ] as const;
+  const sections = readme.split("\n").filter((line) => line.startsWith("## ")).map((line) => line.slice(3).toLowerCase());
+  for (const [url, headers] of urls) {
+    const res = await SELF.fetch(url, { method: url.includes("xapi") ? "POST" : "GET", headers });
+    expect(res.status).toBe(400);
+    const { docs } = (await res.json()) as { docs: string };
+    expect(sections).toContain(new URL(docs).hash.slice(1));
+  }
 });
