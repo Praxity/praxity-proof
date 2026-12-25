@@ -77,12 +77,13 @@ function orNone(value: string) {
     : value;
 }
 
-const Q_IRI_RE = /\/q\/([^/]+)$/;
+const Q_IRI_RE = /\/(q|interaction)\/([^/]+)$/;
 function timelineDetail(row: TimelineRow): string {
   if (row.step) return row.step;
   const m = row.activityIri ? Q_IRI_RE.exec(row.activityIri) : null;
   if (m) {
-    try { return decodeURIComponent(m[1]); } catch { return m[1]; }
+    if (m[1] === "interaction") return m[2];
+    try { return decodeURIComponent(m[2]); } catch { return m[2]; }
   }
   return "—";
 }

@@ -57,6 +57,25 @@ describe("learner detail", () => {
     ).toBe(404);
   });
 
+  it("names the question a Studio answer belongs to", async () => {
+    const iri = "https://example.org/x/studio-answer";
+    await ingestStatements(new D1Storage(env.DB), {
+      actor: { account: { homePage: "https://lms.example", name: "studio-learner" } },
+      verb: { id: "http://adlnet.gov/expapi/verbs/answered" },
+      object: { id: `${iri}/interaction/choice-1` },
+      result: { response: "B", success: true },
+    });
+    const row = await env.DB
+      .prepare("SELECT id FROM learners WHERE identity = ?")
+      .bind("https://lms.example|studio-learner")
+      .first<{ id: string }>();
+    const res = await SELF.fetch(
+      `https://proof.test/dashboard/learner?id=${row!.id}&iri=${encodeURIComponent(iri)}`,
+      { headers: ADMIN },
+    );
+    expect(await res.text()).toContain("<td>Answered</td><td>choice-1</td>");
+  });
+
   it("does not render correct or incorrect markers when success is absent", async () => {
     const iri = "https://example.org/x/no-success-progress";
     const s = new D1Storage(env.DB);
