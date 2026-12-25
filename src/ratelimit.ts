@@ -10,8 +10,21 @@ export function resetRateLimiter(): void {
   buckets = new Map();
 }
 
+export function clientNetwork(ip: string | undefined): string {
+  if (!ip) return "unknown";
+  if (!ip.includes(":")) return ip;
+  const [head = "", tail] = ip.toLowerCase().split("::");
+  const groups = head ? head.split(":") : [];
+  const last = tail ? tail.split(":") : [];
+  const zeros = tail === undefined ? 0 : Math.max(0, 8 - groups.length - last.length);
+  return [...groups, ...Array<string>(zeros).fill("0"), ...last]
+    .slice(0, 4)
+    .map((group) => group.replace(/^0+(?=.)/, ""))
+    .join(":");
+}
+
 export function platformRateLimit(
-  binding: "INGEST_RATE_LIMITER" | "ADMIN_RATE_LIMITER",
+  binding: "INGEST_RATE_LIMITER" | "ADMIN_RATE_LIMITER" | "PASSWORD_RATE_LIMITER",
   keyFor: (c: Parameters<MiddlewareHandler<{ Bindings: Env; Variables: { keyId: string } }>>[0]) => string,
 ): MiddlewareHandler<{ Bindings: Env; Variables: { keyId: string } }> {
   return async (c, next) => {

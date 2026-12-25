@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { sha256Hex } from "../src/auth";
+import { mintKey, sha256Hex } from "../src/auth";
 import { D1Storage } from "../src/storage/d1";
 
 const adminHeaders = {
@@ -77,6 +77,76 @@ describe("POST /admin/keys", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("key restrictions", () => {
+  it.each([
+    ["activityScope", ["https://learn.example/course"]],
+    ["activityScope", 7],
+    ["allowedOrigin", { origin: "https://learn.example" }],
+    ["allowedOrigin", false],
+    ["activityScope", ""],
+    ["allowedOrigin", "  "],
+  ])("refuses a %s that is not text or is blank instead of minting an open key", async (field, value) => {
+    const res = await SELF.fetch("https://proof.test/admin/keys", {
+      method: "POST",
+      headers: { ...adminHeaders, "CF-Connecting-IP": "192.0.2.50" },
+      body: JSON.stringify({ label: `restricted by ${field}`, [field]: value }),
+    });
+    expect(res.status).toBe(400);
+    const stored = await env.DB.prepare("SELECT COUNT(*) AS n FROM keys WHERE label = ?")
+      .bind(`restricted by ${field}`).first<{ n: number }>();
+    expect(stored?.n).toBe(0);
+  });
+
+  it("still mints an open key when both restrictions are null", async () => {
+    const res = await SELF.fetch("https://proof.test/admin/keys", {
+      method: "POST",
+      headers: { ...adminHeaders, "CF-Connecting-IP": "192.0.2.51" },
+      body: JSON.stringify({ label: "open", activityScope: null, allowedOrigin: null }),
+    });
+    expect(res.status).toBe(201);
+  });
+});
+
+describe("admin password attempts", { timeout: 30_000 }, () => {
+  const attempt = (path: string, ip: string, password: string) =>
+    SELF.fetch(`https://proof.test${path}`, {
+      headers: { Authorization: "Basic " + btoa(`admin:${password}`), "CF-Connecting-IP": ip },
+    });
+
+  const guessUntilLimited = async (path: string, ip: (i: number) => string) => {
+    for (let i = 0; i <= 120; i++) {
+      const { status } = await attempt(path, ip(i), `guess-${i}`);
+      if (status === 429) return i;
+      expect(status).toBe(401);
+    }
+    throw new Error("never limited");
+  };
+
+  it.each([
+    ["/dashboard", "192.0.2.1"],
+    ["/dashboard/keys", "192.0.2.2"],
+    ["/api/activities", "192.0.2.3"],
+  ])("stops at 60 a minute on %s, even for the right password", async (path, ip) => {
+    expect(await guessUntilLimited(path, () => ip)).toBeGreaterThanOrEqual(60);
+    expect((await attempt(path, ip, "test-admin-pw")).status).toBe(429);
+    expect((await attempt(path, "192.0.2.4", "test-admin-pw")).status).toBe(200);
+  });
+
+  it("counts one IPv6 network as one address", async () => {
+    await guessUntilLimited("/api/activities", (i) => `2001:db8:0:1::${i.toString(16)}`);
+    expect((await attempt("/api/activities", "2001:db8:0:1:ffff::1", "guess")).status).toBe(429);
+    expect((await attempt("/api/activities", "2001:db8:0:2::1", "guess")).status).toBe(401);
+  });
+
+  it("leaves read keys out of the count", async () => {
+    const key = await mintKey(env.DB, "busy reader", "read");
+    const headers = { Authorization: `Bearer ${key.id}:${key.secret}`, "CF-Connecting-IP": "192.0.2.5" };
+    const codes = new Set<number>();
+    for (let i = 0; i < 65; i++) codes.add((await SELF.fetch("https://proof.test/api/activities", { headers })).status);
+    expect(codes).toEqual(new Set([200]));
   });
 });
 
