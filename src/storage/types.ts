@@ -7,8 +7,6 @@ export interface KeyRecord {
   revokedAt: string | null;
   activityScope: string | null;
   allowedOrigin: string | null;
-  lastUsedAt: string | null;
-  dailyLimit: number;
   identityMode: string;
   trackingMode: "notice" | "consent";
 }
@@ -37,7 +35,6 @@ export interface StatementRow {
 
 export interface ExistingStatement {
   raw: string;
-  keyId: string | null;
   canonicalHash: string | null;
 }
 
@@ -162,9 +159,6 @@ export interface Storage {
   legacyStatementCount(): Promise<number>;
   revokeKey(id: string): Promise<boolean>;
   touchKey(id: string, usedAt: string): Promise<void>;
-  upsertActivity(iri: string, name: string | null, pageUrl?: string | null): Promise<void>;
-  upsertLearner(identity: string, displayName: string | null): Promise<string>;
-  insertStatements(rows: StatementRow[]): Promise<string[]>;
   existingStatements(ids: string[]): Promise<Map<string, ExistingStatement>>;
   activityIdentityModes(iris: string[]): Promise<Map<string, string>>;
   insertIngestRecords(records: IngestRecord[], keyId: string | null): Promise<number>;
@@ -177,7 +171,6 @@ export interface Storage {
   startsPerDay(iri: string, days: number): Promise<DayCount[]>;
   stepFunnel(iri: string): Promise<FunnelStep[]>;
   stepLabels(iri: string): Promise<Record<string, string>>;
-  startedLearners(iri: string): Promise<number>;
   answers(iri: string, learnerIds?: string[]): Promise<AnswerRow[]>;
   questionStats(iri: string): Promise<QuestionStat[]>;
   getLearner(learnerId: string): Promise<{ id: string; label: string; identity: string } | null>;

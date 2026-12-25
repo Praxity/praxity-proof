@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { env, SELF } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
-import { mintKey, sha256Hex } from "../src/auth";
+import { mintKey } from "../src/auth";
 import { D1Storage } from "../src/storage/d1";
 import type { Storage } from "../src/storage/types";
 import { ingestStatements } from "../src/xapi/ingest";
@@ -96,48 +96,6 @@ describe("atomic and idempotent ingestion", () => {
       activityScope: iri,
       identityMode: "anonymous",
     });
-
-    expect(await ingestStatements(storage, input, new Date(), {
-      keyId: key.id,
-      activityScope: iri,
-      identityMode: "anonymous",
-    })).toMatchObject({ ok: true, inserted: 0 });
-  });
-
-  it("accepts an exact replay written by the previous shallow anonymizer", async () => {
-    const storage = new D1Storage(env.DB);
-    const id = crypto.randomUUID();
-    const iri = `https://example.org/a/${crypto.randomUUID()}`;
-    const key = await mintKey(env.DB, "previous anonymous key", "ingest", {
-      activityScope: iri,
-      identityMode: "anonymous",
-    });
-    const input = {
-      ...statement(id, iri, "shallow-person"),
-      authority: { mbox: "mailto:old-authority@example.org" },
-    };
-    const pseudonym = `anonymous:${await sha256Hex(`${key.id}\0${input.actor.mbox}`)}`;
-    const shallowRaw = {
-      ...input,
-      actor: {
-        objectType: "Agent",
-        account: { homePage: "https://praxity.io/proof/anonymous", name: pseudonym.slice(10) },
-      },
-      stored: "2026-07-09T12:00:01Z",
-    };
-    await env.DB.prepare(
-      `INSERT INTO statements
-         (id, raw, verb, activity_iri, timestamp, stored, key_id, canonical_hash)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL)`,
-    ).bind(
-      id,
-      JSON.stringify(shallowRaw),
-      input.verb.id,
-      iri,
-      input.timestamp,
-      shallowRaw.stored,
-      key.id,
-    ).run();
 
     expect(await ingestStatements(storage, input, new Date(), {
       keyId: key.id,

@@ -24,11 +24,10 @@ export async function sha256Hex(input: string): Promise<string> {
 export type AuthVariables = {
   keyId: string;
   activityScope: string | null;
-  dailyLimit: number;
   identityMode: string;
 };
 type AuthCtx = { Bindings: Env; Variables: AuthVariables };
-type KeyKind = "ingest" | "read";
+export type KeyKind = "ingest" | "read";
 
 type KeyOptions = {
   activityScope?: string | null;
@@ -48,6 +47,11 @@ export async function mintKey(
   const secret = [...secretBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   await new D1Storage(db).createKey(id, await sha256Hex(secret), label, kind, options);
   return { id, secret };
+}
+
+export function parseKeyKind(raw: unknown): KeyKind | null {
+  if (raw === undefined) return "ingest";
+  return raw === "ingest" || raw === "read" ? raw : null;
 }
 
 export function isIdentityMode(value: unknown): value is "anonymous" | "named" | "token" {
@@ -93,7 +97,6 @@ function setKeyContext(c: Parameters<MiddlewareHandler<AuthCtx>>[0], key: Awaite
   if (!key) return;
   c.set("keyId", key.id);
   c.set("activityScope", key.activityScope);
-  c.set("dailyLimit", key.dailyLimit);
   c.set("identityMode", key.identityMode);
 }
 
@@ -122,7 +125,6 @@ export const readAuth: MiddlewareHandler<AuthCtx> = async (c, next) => {
       if (!(await verifyAdmin(c.env, basic.pass))) return unauthorized(c);
       c.set("keyId", "admin");
       c.set("activityScope", null);
-      c.set("dailyLimit", Number.MAX_SAFE_INTEGER);
       c.set("identityMode", "named");
       await next();
       return;
@@ -150,5 +152,13 @@ export const adminAuth: MiddlewareHandler<{ Bindings: Env }> = async (c, next) =
   const creds = parseBasicAuth(c.req.header("Authorization") ?? null);
   if (!creds || creds.user !== "admin") return unauthorized(c);
   if (!(await verifyAdmin(c.env, creds.pass))) return unauthorized(c);
+  await next();
+};
+
+export const rejectCrossOrigin: MiddlewareHandler = async (c, next) => {
+  const origin = c.req.header("Origin");
+  if (origin && origin !== new URL(c.req.url).origin) {
+    return c.text("Cross-origin form submission rejected", 403);
+  }
   await next();
 };

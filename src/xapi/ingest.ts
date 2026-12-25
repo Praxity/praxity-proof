@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sha256Hex } from "../auth";
 import type { IngestRecord, Storage } from "../storage/types";
 import { activityName, extractColumns, extractPage, learnerIdentity, privacyRoot } from "./extract";
 import { parseStatements, type ValidStatement } from "./validate";
@@ -16,7 +17,6 @@ type IngestOptions = {
 type IngestFailure = { ok: false; error: string; status: 400 | 403 | 409 | 429 };
 
 type Candidate = {
-  comparison: string;
   compatibilityComparisons: Set<string>;
   canonicalHash: string;
   record: IngestRecord;
@@ -41,11 +41,6 @@ function statementForComparison(raw: string): string | null {
   } catch {
     return null;
   }
-}
-
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function identityMode(value: string | undefined): IdentityMode {
@@ -128,7 +123,7 @@ function privacySafeStatement(
 }
 
 async function anonymousIdentity(keyId: string | null | undefined, identity: string): Promise<string> {
-  return `anonymous:${await sha256(`${keyId ?? "legacy"}\u0000${identity}`)}`;
+  return `anonymous:${await sha256Hex(`${keyId ?? "legacy"}\u0000${identity}`)}`;
 }
 
 async function applyIdentityPolicy(
@@ -163,33 +158,6 @@ async function applyIdentityPolicy(
     statement: privacySafeStatement(statement, actor),
     identity: pseudonym,
     displayName: null,
-  };
-}
-
-async function legacyShallowStatement(
-  statement: Record<string, unknown>,
-  sourceIdentity: string,
-  mode: IdentityMode,
-  keyId: string | null | undefined,
-): Promise<Record<string, unknown>> {
-  if (mode === "named") return statement;
-  if (mode === "token") {
-    const token = (((statement.actor as Record<string, unknown>).account as Record<string, unknown>).name) as string;
-    return {
-      ...statement,
-      actor: {
-        objectType: "Agent",
-        account: { homePage: "https://praxity.io/proof/token", name: token },
-      },
-    };
-  }
-  const pseudonym = await anonymousIdentity(keyId, sourceIdentity);
-  return {
-    ...statement,
-    actor: {
-      objectType: "Agent",
-      account: { homePage: "https://praxity.io/proof/anonymous", name: pseudonym.slice(10) },
-    },
   };
 }
 
@@ -263,16 +231,8 @@ export async function ingestStatements(
       mode,
       options.keyId,
     );
-    const legacyPolicy = await applyIdentityPolicy(
-      original,
-      source.identity,
-      source.displayName,
-      mode,
-      options.keyId,
-    );
-    const legacyShallow = await legacyShallowStatement(original, source.identity, mode, options.keyId);
     const comparison = canonicalJson(policy.statement);
-    const canonicalHash = await sha256(comparison);
+    const canonicalHash = await sha256Hex(comparison);
     const previous = candidates.get(id);
     if (previous) {
       if (previous.canonicalHash !== canonicalHash) {
@@ -282,12 +242,9 @@ export async function ingestStatements(
     }
 
     candidates.set(id, {
-      comparison,
       canonicalHash,
       compatibilityComparisons: new Set([
         canonicalJson(original),
-        canonicalJson(legacyPolicy.statement),
-        canonicalJson(legacyShallow),
         comparison,
       ]),
       record: {

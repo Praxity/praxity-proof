@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import snippetJs from "./generated/p.js.txt";
 import { cors } from "hono/cors";
-import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, readAuth } from "./auth";
+import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, parseKeyKind, readAuth, rejectCrossOrigin, type AuthVariables } from "./auth";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
 import { clientNetwork, platformRateLimit, rateLimit } from "./ratelimit";
@@ -22,14 +22,8 @@ const ERROR_DOCS = "https://github.com/Praxity/prax-proof#errors";
 
 type Ctx = {
   Bindings: Env;
-  Variables: {
-    keyId: string;
-    activityScope: string | null;
-    dailyLimit: number;
-    identityMode: string;
-  };
+  Variables: AuthVariables;
 };
-type KeyKind = "ingest" | "read";
 
 const app = new Hono<Ctx>();
 
@@ -49,6 +43,8 @@ app.use("/admin/*", async (c, next) => {
   await next();
   c.res.headers.set("Cache-Control", "no-store");
 });
+
+app.on(["POST", "DELETE"], "/admin/*", rejectCrossOrigin);
 
 app.use(
   "/xapi/*",
@@ -136,11 +132,6 @@ async function readJson(c: Context<Ctx>): Promise<
   } catch {
     return { ok: false, error: "Request body is not valid JSON.", status: 400 };
   }
-}
-
-function parseKeyKind(raw: unknown): KeyKind | null {
-  if (raw === undefined) return "ingest";
-  return raw === "ingest" || raw === "read" ? raw : null;
 }
 
 const ingestPlatformLimit = platformRateLimit("INGEST_RATE_LIMITER", (c) => c.get("keyId"));

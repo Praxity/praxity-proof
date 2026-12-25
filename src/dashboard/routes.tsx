@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { Hono } from "hono";
 import { html } from "hono/html";
-import { isIdentityMode, mintKey } from "../auth";
+import { isIdentityMode, mintKey, parseKeyKind, rejectCrossOrigin, type KeyKind } from "../auth";
 import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
 import type { DayCount, FunnelStep, TimelineRow } from "../storage/types";
 import { toCsv } from "./csv";
 import { displayLabel, formatDuration, humanizeStep, median } from "./format";
 import { Layout, StatCard } from "./ui";
-import { buildFunnelRows } from "../reporting/funnel";
+import { biggestDropIndex, buildFunnelRows } from "../reporting/funnel";
 import { runRetention } from "../retention";
 
 type Ctx = { Bindings: Env };
-type KeyKind = "ingest" | "read";
 
 type FormError<Field extends string> = {
   field: Field;
@@ -41,14 +40,12 @@ type KeyFormValues = Record<KeyFormField, string>;
 const JSON_EXPORT_SIZE = 10000;
 
 export const dashboardRoutes = new Hono<Ctx>();
-export { displayLabel, formatDuration, humanizeStep, median } from "./format";
 
-function parseKeyKind(raw: unknown): KeyKind | null {
-  if (raw === undefined) return "ingest";
-  return raw === "ingest" || raw === "read" ? raw : null;
-}
+dashboardRoutes.post("*", rejectCrossOrigin);
 
-function last14Days(perDay: DayCount[], now = new Date()): DayCount[] {
+
+function last14Days(perDay: DayCount[]): DayCount[] {
+  const now = new Date();
   const counts = new Map(perDay.map((d) => [d.day, d.count]));
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return Array.from({ length: 14 }, (_, i) => {
@@ -114,15 +111,7 @@ function FunnelSection(props: {
     humanizeStep,
   );
   const participants = props.participants;
-  let biggestIdx = -1;
-  let biggestDropRate = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const rate = rows[i].learners > 0 ? rows[i].dropOff / rows[i].learners : 0;
-    if (rate > biggestDropRate) {
-      biggestDropRate = rate;
-      biggestIdx = i;
-    }
-  }
+  const biggestIdx = biggestDropIndex(rows);
   return (
     <>
       <h2>Drop-off funnel</h2>
@@ -310,9 +299,6 @@ dashboardRoutes.get("/settings", async (c) => {
 });
 
 dashboardRoutes.post("/settings", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const value = (name: string) => typeof form[name] === "string" ? form[name].trim() : "";
   const retentionDays = Number(value("retentionDays"));
@@ -395,9 +381,6 @@ dashboardRoutes.get("/settings/retention/confirm", async (c) => {
 });
 
 dashboardRoutes.post("/settings/retention", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   if (form.confirm !== "yes") return c.redirect("/dashboard/settings/retention/confirm", 303);
   const s = new D1Storage(c.env.DB);
@@ -781,8 +764,6 @@ dashboardRoutes.get("/keys", async (c) => {
 
 dashboardRoutes.post("/keys", async (c) => {
   const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const value = (name: KeyFormField) =>
     typeof form[name] === "string" ? form[name].trim() : "";
@@ -899,9 +880,6 @@ dashboardRoutes.get("/keys/revoke/confirm", async (c) => {
 });
 
 dashboardRoutes.post("/keys/revoke", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const id = typeof form.id === "string" ? form.id : "";
   if (!id) return c.text("Missing key id", 400);
@@ -1064,9 +1042,6 @@ dashboardRoutes.get("/learner.json", async (c) => {
 });
 
 dashboardRoutes.post("/learner/delete", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const id = typeof form.id === "string" ? form.id : "";
   const iri = typeof form.iri === "string" ? form.iri : "";

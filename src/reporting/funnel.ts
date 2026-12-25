@@ -43,3 +43,17 @@ export function buildFunnelRows(
     },
   ];
 }
+
+export function biggestDropIndex(funnel: ReportingFunnelRow[]): number {
+  let biggestIdx = -1;
+  let biggestDropRate = 0;
+  for (let i = 0; i < funnel.length; i++) {
+    const drop = funnel[i].dropOff;
+    const rate = funnel[i].learners > 0 ? drop / funnel[i].learners : 0;
+    if (rate > biggestDropRate) {
+      biggestDropRate = rate;
+      biggestIdx = i;
+    }
+  }
+  return biggestIdx;
+}

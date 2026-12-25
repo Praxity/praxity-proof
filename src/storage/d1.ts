@@ -20,6 +20,14 @@ function childPrefix(iri: string): string {
   return `${iri}/`;
 }
 
+function strictestMode(table: "activities" | "activity_policies"): string {
+  return `CASE
+    WHEN ${table}.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous' THEN 'anonymous'
+    WHEN ${table}.identity_mode = 'token' OR excluded.identity_mode = 'token' THEN 'token'
+    ELSE 'named'
+  END`;
+}
+
 export class D1Storage implements Storage {
   constructor(private db: D1Database) {}
 
@@ -65,13 +73,7 @@ export class D1Storage implements Storage {
       statements.push(
         this.db.prepare(
           `INSERT INTO activity_policies (activity_iri, identity_mode) VALUES (?, ?)
-           ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = CASE
-             WHEN activity_policies.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-               THEN 'anonymous'
-             WHEN activity_policies.identity_mode = 'token' OR excluded.identity_mode = 'token'
-               THEN 'token'
-             ELSE 'named'
-           END`,
+           ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = ${strictestMode("activity_policies")}`,
         ).bind(options.activityScope, options.identityMode ?? "anonymous"),
       );
     }
@@ -136,7 +138,7 @@ export class D1Storage implements Storage {
     const r = await this.db
       .prepare(
         `SELECT id, secret_hash, label, kind, revoked_at, activity_scope,
-                allowed_origin, last_used_at, daily_limit, identity_mode,
+                allowed_origin, identity_mode,
                 (SELECT tracking_mode FROM instance_settings WHERE id = 1) AS tracking_mode
          FROM keys WHERE id = ?`,
       )
@@ -149,8 +151,6 @@ export class D1Storage implements Storage {
         revoked_at: string | null;
         activity_scope: string | null;
         allowed_origin: string | null;
-        last_used_at: string | null;
-        daily_limit: number;
         identity_mode: string;
         tracking_mode: "notice" | "consent";
       }>();
@@ -162,8 +162,6 @@ export class D1Storage implements Storage {
       revokedAt: r.revoked_at,
       activityScope: r.activity_scope,
       allowedOrigin: r.allowed_origin,
-      lastUsedAt: r.last_used_at,
-      dailyLimit: r.daily_limit,
       identityMode: r.identity_mode,
       trackingMode: r.tracking_mode,
     } : null;
@@ -181,58 +179,6 @@ export class D1Storage implements Storage {
 
   async touchKey(id: string, usedAt: string): Promise<void> {
     await this.db.prepare("UPDATE keys SET last_used_at = ? WHERE id = ?").bind(usedAt, id).run();
-  }
-
-  async upsertActivity(iri: string, name: string | null, pageUrl?: string | null): Promise<void> {
-    await this.db
-      .prepare(
-        `INSERT INTO activities (iri, name, page_url) VALUES (?, ?, ?)
-         ON CONFLICT(iri) DO UPDATE SET
-           name = COALESCE(excluded.name, activities.name),
-           page_url = COALESCE(excluded.page_url, activities.page_url)`,
-      )
-      .bind(iri, name, pageUrl ?? null)
-      .run();
-  }
-
-  async upsertLearner(identity: string, displayName: string | null): Promise<string> {
-    const r = await this.db
-      .prepare(
-        `INSERT INTO learners (id, identity, display_name) VALUES (?, ?, ?)
-         ON CONFLICT(identity) DO UPDATE SET
-           display_name = COALESCE(excluded.display_name, learners.display_name)
-         RETURNING id`,
-      )
-      .bind(crypto.randomUUID(), identity, displayName)
-      .first<{ id: string }>();
-    // RETURNING always yields the surviving row's id (inserted or pre-existing).
-    return r!.id;
-  }
-
-  async insertStatements(rows: StatementRow[]): Promise<string[]> {
-    if (rows.length === 0) return [];
-    const stmt = this.db.prepare(
-      `INSERT INTO statements
-         (id, raw, verb, activity_iri, learner_id,
-          score_raw, score_min, score_max, score_scaled,
-          success, completion, duration_sec, timestamp, stored, registration,
-          step, response, key_id, canonical_hash, policy_iri, identity_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO NOTHING`,
-    );
-    const results = await this.db.batch(
-      rows.map((s) =>
-        stmt.bind(
-          s.id, s.raw, s.verb, s.activityIri, s.learnerId,
-          s.scoreRaw, s.scoreMin, s.scoreMax, s.scoreScaled,
-          s.success, s.completion, s.durationSec, s.timestamp, s.stored, s.registration,
-          s.step, s.response, s.keyId ?? null,
-          s.canonicalHash ?? null,
-          null, null,
-        ),
-      ),
-    );
-    return rows.filter((_, i) => results[i].meta.changes > 0).map((s) => s.id);
   }
 
   async getStatement(id: string): Promise<StatementRow | null> {
@@ -273,19 +219,17 @@ export class D1Storage implements Storage {
   async existingStatements(ids: string[]): Promise<Map<string, ExistingStatement>> {
     const out = new Map<string, ExistingStatement>();
     if (ids.length === 0) return out;
-    const stmt = this.db.prepare("SELECT id, raw, key_id, canonical_hash FROM statements WHERE id = ?");
+    const stmt = this.db.prepare("SELECT id, raw, canonical_hash FROM statements WHERE id = ?");
     const rows = await this.db.batch(ids.map((id) => stmt.bind(id)));
     for (const result of rows) {
       const row = result.results[0] as {
         id?: string;
         raw?: string;
-        key_id?: string | null;
         canonical_hash?: string | null;
       } | undefined;
       if (row?.id && row.raw) {
         out.set(row.id, {
           raw: row.raw,
-          keyId: row.key_id ?? null,
           canonicalHash: row.canonical_hash ?? null,
         });
       }
@@ -318,13 +262,7 @@ export class D1Storage implements Storage {
         statements.push(
           this.db.prepare(
             `INSERT INTO activity_policies (activity_iri, identity_mode) VALUES (?, ?)
-             ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = CASE
-               WHEN activity_policies.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-                 THEN 'anonymous'
-               WHEN activity_policies.identity_mode = 'token' OR excluded.identity_mode = 'token'
-                 THEN 'token'
-               ELSE 'named'
-             END`,
+             ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = ${strictestMode("activity_policies")}`,
           ).bind(record.policyIri, record.identityMode),
         );
       }
@@ -335,13 +273,7 @@ export class D1Storage implements Storage {
              ON CONFLICT(iri) DO UPDATE SET
                name = COALESCE(excluded.name, activities.name),
                page_url = COALESCE(excluded.page_url, activities.page_url),
-               identity_mode = CASE
-                 WHEN activities.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-                   THEN 'anonymous'
-                 WHEN activities.identity_mode = 'token' OR excluded.identity_mode = 'token'
-                   THEN 'token'
-                 ELSE 'named'
-               END`,
+               identity_mode = ${strictestMode("activities")}`,
           ).bind(s.activityIri, record.activityName, record.pageUrl, record.identityMode),
         );
       }
@@ -641,17 +573,6 @@ export class D1Storage implements Storage {
       labels[key] = r.name;
     }
     return labels;
-  }
-
-  async startedLearners(iri: string): Promise<number> {
-    const r = await this.db
-      .prepare(
-        `SELECT COUNT(DISTINCT learner_id) AS n FROM statements
-         WHERE activity_iri = ?1 AND verb = 'http://adlnet.gov/expapi/verbs/initialized'`,
-      )
-      .bind(iri)
-      .first<{ n: number }>();
-    return r?.n ?? 0;
   }
 
   async answers(iri: string, learnerIds?: string[]): Promise<AnswerRow[]> {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { env, SELF } from "cloudflare:test";
 import { beforeAll, describe, expect, it } from "vitest";
-import { humanizeStep } from "../src/dashboard/routes";
+import { humanizeStep } from "../src/dashboard/format";
 import { D1Storage } from "../src/storage/d1";
 import { ingestStatements } from "../src/xapi/ingest";
 import { bridgeSession } from "./fixtures/bridge-session";

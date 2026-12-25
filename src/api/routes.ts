@@ -4,7 +4,7 @@ import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
 import type { AnswerRow, RosterRow } from "../storage/types";
 import { displayLabel, formatDuration, humanizeStep, median } from "../dashboard/format";
-import { buildFunnelRows } from "../reporting/funnel";
+import { biggestDropIndex, buildFunnelRows } from "../reporting/funnel";
 
 const DOCS = "https://github.com/Praxity/prax-proof#api";
 
@@ -137,20 +137,6 @@ function pct(value: number): string {
   return `${Math.round(value * 100)}%`;
 }
 
-function biggestDropIndex(funnel: ActivitySummaryResponse["funnel"]): number {
-  let biggestIdx = -1;
-  let biggestDropRate = 0;
-  for (let i = 0; i < funnel.length; i++) {
-    const drop = funnel[i].dropOff;
-    const rate = funnel[i].learners > 0 ? drop / funnel[i].learners : 0;
-    if (rate > biggestDropRate) {
-      biggestDropRate = rate;
-      biggestIdx = i;
-    }
-  }
-  return biggestIdx;
-}
-
 function statsParagraph(summary: ActivitySummaryResponse): string {
   if (summary.stats.participants === 0) return "No participants yet.";
 
@@ -240,33 +226,25 @@ apiRoutes.get("/activities", async (c) => {
   })));
 });
 
-apiRoutes.get("/activity", async (c) => {
+async function requestedSummary(c: Context<ApiCtx>): Promise<ActivitySummaryResponse | Response> {
   const iri = resolveIri(c);
   if (!iri) return c.json({ error: "Missing iri or slug parameter.", docs: DOCS }, 400);
   if (c.get("activityScope") && c.get("activityScope") !== iri) {
     return c.json({ error: "This key cannot read that activity.", docs: DOCS }, 403);
   }
-
-  const storage = new D1Storage(c.env.DB);
   const { page, perPage } = paging(c);
-  const summary = await buildActivitySummary(storage, iri, page, perPage);
-  if (!summary) return c.json({ error: "Activity not found.", docs: DOCS }, 404);
+  const summary = await buildActivitySummary(new D1Storage(c.env.DB), iri, page, perPage);
+  return summary ?? c.json({ error: "Activity not found.", docs: DOCS }, 404);
+}
 
-  return c.json(summary);
+apiRoutes.get("/activity", async (c) => {
+  const summary = await requestedSummary(c);
+  return summary instanceof Response ? summary : c.json(summary);
 });
 
 apiRoutes.get("/activity.md", async (c) => {
-  const iri = resolveIri(c);
-  if (!iri) return c.json({ error: "Missing iri or slug parameter.", docs: DOCS }, 400);
-  if (c.get("activityScope") && c.get("activityScope") !== iri) {
-    return c.json({ error: "This key cannot read that activity.", docs: DOCS }, 403);
-  }
-
-  const storage = new D1Storage(c.env.DB);
-  const { page, perPage } = paging(c);
-  const summary = await buildActivitySummary(storage, iri, page, perPage);
-  if (!summary) return c.json({ error: "Activity not found.", docs: DOCS }, 404);
-
+  const summary = await requestedSummary(c);
+  if (summary instanceof Response) return summary;
   return c.body(renderActivityMarkdown(summary, new URL(c.req.url).origin, new Date().toISOString()), 200, {
     "Content-Type": "text/markdown; charset=utf-8",
   });
