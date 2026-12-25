@@ -194,8 +194,9 @@ Activity-scoped read keys receive `403` when they request another activity.
 `GET /api/activities` accepts `page` and `perPage` (maximum 500) and returns
 `X-Page`, `X-Per-Page`, and `X-Has-More` headers. Activity JSON and markdown
 accept the same parameters for learner rows and include pagination metadata in
-JSON. Dashboard CSV pages contain up to 500 learners; raw statement and learner
-exports contain up to 10,000 statements per page and report `X-Has-More`.
+JSON. The dashboard CSV contains every learner; add `page` to its address to get
+500 learners at a time. Raw statement and learner exports contain up to 10,000
+statements per page. Paged exports report `X-Has-More`.
 `questionBreakdown` is aggregated across the full activity, independent of the
 learner page. Per-learner `responses` cover the current learner page and are
 capped at 10,000 rows; `responsesTruncated` reports when that cap was reached.

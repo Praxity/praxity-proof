@@ -100,6 +100,39 @@ describe("key restrictions", () => {
     expect(stored?.n).toBe(0);
   });
 
+  it.each([
+    ["identityMode", "name"],
+    ["identityMode", 7],
+    ["dailyLimit", "5000"],
+  ])("refuses an invalid %s instead of replacing it with the default", async (field, value) => {
+    const label = `invalid ${field} ${value}`;
+    const res = await SELF.fetch("https://proof.test/admin/keys", {
+      method: "POST",
+      headers: { ...adminHeaders, "CF-Connecting-IP": "192.0.2.52" },
+      body: JSON.stringify({ label, activityScope: "https://learn.example/named", [field]: value }),
+    });
+    expect(res.status).toBe(400);
+    expect(((await res.json()) as { error: string }).error).toContain(field);
+    const stored = await env.DB.prepare("SELECT COUNT(*) AS n FROM keys WHERE label = ?")
+      .bind(label).first<{ n: number }>();
+    expect(stored?.n).toBe(0);
+  });
+
+  it.each([
+    [{}, { identityMode: "anonymous", dailyLimit: 10000 }],
+    [{ identityMode: null, dailyLimit: null }, { identityMode: "anonymous", dailyLimit: 10000 }],
+    [{ identityMode: "named", dailyLimit: 5000 }, { identityMode: "named", dailyLimit: 5000 }],
+    [{ identityMode: "token" }, { identityMode: "token", dailyLimit: 10000 }],
+  ])("mints a key from %j", async (input, expected) => {
+    const res = await SELF.fetch("https://proof.test/admin/keys", {
+      method: "POST",
+      headers: { ...adminHeaders, "CF-Connecting-IP": "192.0.2.53" },
+      body: JSON.stringify({ label: "valid settings", ...input }),
+    });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject(expected);
+  });
+
   it("still mints an open key when both restrictions are null", async () => {
     const res = await SELF.fetch("https://proof.test/admin/keys", {
       method: "POST",

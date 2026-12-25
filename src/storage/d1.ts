@@ -444,6 +444,8 @@ export class D1Storage implements Storage {
     const head = await this.db
       .prepare(
         `SELECT
+           (SELECT COUNT(*) FROM statements
+              WHERE activity_iri = ?1 OR substr(activity_iri, 1, ?3) = ?4) AS statements,
            (SELECT COUNT(*) FROM statements WHERE activity_iri = ?1 AND verb = ?2) AS starts,
            (SELECT COUNT(DISTINCT learner_id) FROM statements
               WHERE activity_iri = ?1 OR substr(activity_iri, 1, ?3) = ?4) AS participants,
@@ -457,7 +459,7 @@ export class D1Storage implements Storage {
             ) WHERE position = 1) AS avg_scaled`,
       )
       .bind(iri, V, childPrefix(iri).length, childPrefix(iri))
-      .first<{ starts: number; participants: number; completions: number; avg_scaled: number | null }>();
+      .first<{ statements: number; starts: number; participants: number; completions: number; avg_scaled: number | null }>();
     const { results } = await this.db
       .prepare(
         `SELECT duration_sec FROM (
@@ -476,6 +478,7 @@ export class D1Storage implements Storage {
       .bind(iri)
       .all<{ duration_sec: number }>();
     return {
+      statements: head?.statements ?? 0,
       starts: head?.starts ?? 0,
       participants: head?.participants ?? 0,
       completions: head?.completions ?? 0,
@@ -484,16 +487,16 @@ export class D1Storage implements Storage {
     };
   }
 
-  async listRoster(iri: string, limit = 100, offset = 0): Promise<RosterRow[]> {
+  async listRoster(iri: string, limit: number | null = 100, offset = 0): Promise<RosterRow[]> {
     const prefix = childPrefix(iri);
     const { results } = await this.db
       .prepare(
         `SELECT l.id, COALESCE(l.display_name, l.identity) AS label,
            MAX(CASE WHEN s.completion = 1 AND s.activity_iri = ?1 THEN 1 ELSE 0 END) AS completed,
-           (SELECT s2.score_raw FROM statements s2
+           (SELECT s2.score_raw FROM statements s2 INDEXED BY idx_statements_learner
               WHERE s2.learner_id = l.id AND s2.activity_iri = ?1 AND s2.score_raw IS NOT NULL
               ORDER BY julianday(s2.timestamp) DESC, s2.stored DESC, s2.id DESC LIMIT 1) AS score_raw,
-           (SELECT s2.score_max FROM statements s2
+           (SELECT s2.score_max FROM statements s2 INDEXED BY idx_statements_learner
               WHERE s2.learner_id = l.id AND s2.activity_iri = ?1 AND s2.score_raw IS NOT NULL
               ORDER BY julianday(s2.timestamp) DESC, s2.stored DESC, s2.id DESC LIMIT 1) AS score_max,
            (SELECT s3.timestamp FROM statements s3
@@ -509,7 +512,7 @@ export class D1Storage implements Storage {
         iri,
         prefix.length,
         prefix,
-        Math.max(1, Math.min(500, Math.floor(limit))),
+        limit === null ? -1 : Math.max(1, Math.min(500, Math.floor(limit))),
         Math.max(0, Math.floor(offset)),
       )
       .all<Record<string, unknown>>();
@@ -655,9 +658,7 @@ export class D1Storage implements Storage {
     if (learnerIds && learnerIds.length === 0) return [];
     const prefix = `${iri}/q/`;
     const interactionPrefix = `${iri}/interaction/`;
-    const selectedIds = learnerIds?.slice(0, 500) ?? [];
-    const placeholders = selectedIds.map(() => "?").join(", ");
-    const learnerFilter = selectedIds.length > 0 ? `AND s.learner_id IN (${placeholders})` : "";
+    const learnerFilter = learnerIds ? "AND s.learner_id IN (SELECT value FROM json_each(?5))" : "";
     const { results } = await this.db
       .prepare(
         `SELECT s.learner_id, s.activity_iri, s.response, s.success, s.timestamp, a.name AS question_label
@@ -667,7 +668,7 @@ export class D1Storage implements Storage {
            ${learnerFilter}
          ORDER BY julianday(s.timestamp) ASC, s.stored ASC, s.id ASC LIMIT 10001`,
       )
-      .bind(prefix.length, prefix, interactionPrefix.length, interactionPrefix, ...selectedIds)
+      .bind(prefix.length, prefix, interactionPrefix.length, interactionPrefix, ...(learnerIds ? [JSON.stringify(learnerIds)] : []))
       .all<{
         learner_id: string;
         activity_iri: string;

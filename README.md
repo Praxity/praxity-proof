@@ -75,9 +75,11 @@ One script tag + four calls (`proof.start/step/answer/finish`) — see
 
 Anonymous pseudonymous identity is the default. Operators can configure notice or opt-in tracking, retention, hosting-region copy, and a privacy contact. Proof can export or delete a learner record, but the operator remains responsible for legal basis, notice/consent, data minimization, safeguards, and rights requests under applicable law. See [Privacy and operator responsibilities](docs/embed.md#privacy-and-operator-responsibilities).
 
-## Read your results (humans, scripts, AIs)
+## API
 
 Read keys are separate from ingest keys, so pages can write results without being able to read them back. The read API provides JSON summaries and paste-ready markdown reports; `llms.txt` documents those endpoints for AI builders, and [docs/api.md](docs/api.md) is the reference.
+
+## Dashboard appearance
 
 The dashboard follows your operating system's light or dark appearance by
 default. A Theme control in the header pins it to Light or Dark instead, or back
