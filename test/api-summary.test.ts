@@ -250,3 +250,14 @@ it("links errors to README sections that exist", async () => {
     expect(sections).toContain(new URL(docs).hash.slice(1));
   }
 });
+
+it("answers for an activity with more learners than D1 allows bound parameters", async () => {
+  const iri = "https://proof.test/a/api-crowd";
+  const storage = new D1Storage(env.DB);
+  for (let first = 0; first < 100; first += 10) {
+    await ingestStatements(storage, Array.from({ length: 10 }, (_, i) => init(iri, `crowd-${first + i}`)));
+  }
+  const res = await apiGet(`/api/activity?iri=${encodeURIComponent(iri)}`);
+  expect(res.status).toBe(200);
+  expect(((await res.json()) as { learners: unknown[] }).learners).toHaveLength(100);
+});
