@@ -20,6 +20,14 @@ function childPrefix(iri: string): string {
   return `${iri}/`;
 }
 
+function strictestMode(table: "activities" | "activity_policies"): string {
+  return `CASE
+    WHEN ${table}.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous' THEN 'anonymous'
+    WHEN ${table}.identity_mode = 'token' OR excluded.identity_mode = 'token' THEN 'token'
+    ELSE 'named'
+  END`;
+}
+
 export class D1Storage implements Storage {
   constructor(private db: D1Database) {}
 
@@ -65,13 +73,7 @@ export class D1Storage implements Storage {
       statements.push(
         this.db.prepare(
           `INSERT INTO activity_policies (activity_iri, identity_mode) VALUES (?, ?)
-           ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = CASE
-             WHEN activity_policies.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-               THEN 'anonymous'
-             WHEN activity_policies.identity_mode = 'token' OR excluded.identity_mode = 'token'
-               THEN 'token'
-             ELSE 'named'
-           END`,
+           ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = ${strictestMode("activity_policies")}`,
         ).bind(options.activityScope, options.identityMode ?? "anonymous"),
       );
     }
@@ -266,13 +268,7 @@ export class D1Storage implements Storage {
         statements.push(
           this.db.prepare(
             `INSERT INTO activity_policies (activity_iri, identity_mode) VALUES (?, ?)
-             ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = CASE
-               WHEN activity_policies.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-                 THEN 'anonymous'
-               WHEN activity_policies.identity_mode = 'token' OR excluded.identity_mode = 'token'
-                 THEN 'token'
-               ELSE 'named'
-             END`,
+             ON CONFLICT(activity_iri) DO UPDATE SET identity_mode = ${strictestMode("activity_policies")}`,
           ).bind(record.policyIri, record.identityMode),
         );
       }
@@ -283,13 +279,7 @@ export class D1Storage implements Storage {
              ON CONFLICT(iri) DO UPDATE SET
                name = COALESCE(excluded.name, activities.name),
                page_url = COALESCE(excluded.page_url, activities.page_url),
-               identity_mode = CASE
-                 WHEN activities.identity_mode = 'anonymous' OR excluded.identity_mode = 'anonymous'
-                   THEN 'anonymous'
-                 WHEN activities.identity_mode = 'token' OR excluded.identity_mode = 'token'
-                   THEN 'token'
-                 ELSE 'named'
-               END`,
+               identity_mode = ${strictestMode("activities")}`,
           ).bind(s.activityIri, record.activityName, record.pageUrl, record.identityMode),
         );
       }

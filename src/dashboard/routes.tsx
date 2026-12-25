@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: MIT
 import { Hono } from "hono";
 import { html } from "hono/html";
-import { isIdentityMode, mintKey } from "../auth";
+import { isIdentityMode, mintKey, parseKeyKind, type KeyKind } from "../auth";
 import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
 import type { DayCount, FunnelStep, TimelineRow } from "../storage/types";
 import { toCsv } from "./csv";
 import { displayLabel, formatDuration, humanizeStep, median } from "./format";
 import { Layout, StatCard } from "./ui";
-import { buildFunnelRows } from "../reporting/funnel";
+import { biggestDropIndex, buildFunnelRows } from "../reporting/funnel";
 import { runRetention } from "../retention";
 
 type Ctx = { Bindings: Env };
-type KeyKind = "ingest" | "read";
 
 type FormError<Field extends string> = {
   field: Field;
@@ -51,11 +50,6 @@ dashboardRoutes.post("*", async (c, next) => {
 });
 
 export { displayLabel, formatDuration, humanizeStep, median } from "./format";
-
-function parseKeyKind(raw: unknown): KeyKind | null {
-  if (raw === undefined) return "ingest";
-  return raw === "ingest" || raw === "read" ? raw : null;
-}
 
 function last14Days(perDay: DayCount[], now = new Date()): DayCount[] {
   const counts = new Map(perDay.map((d) => [d.day, d.count]));
@@ -123,15 +117,7 @@ function FunnelSection(props: {
     humanizeStep,
   );
   const participants = props.participants;
-  let biggestIdx = -1;
-  let biggestDropRate = 0;
-  for (let i = 0; i < rows.length; i++) {
-    const rate = rows[i].learners > 0 ? rows[i].dropOff / rows[i].learners : 0;
-    if (rate > biggestDropRate) {
-      biggestDropRate = rate;
-      biggestIdx = i;
-    }
-  }
+  const biggestIdx = biggestDropIndex(rows);
   return (
     <>
       <h2>Drop-off funnel</h2>

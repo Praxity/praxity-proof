@@ -28,7 +28,7 @@ export type AuthVariables = {
   identityMode: string;
 };
 type AuthCtx = { Bindings: Env; Variables: AuthVariables };
-type KeyKind = "ingest" | "read";
+export type KeyKind = "ingest" | "read";
 
 type KeyOptions = {
   activityScope?: string | null;
@@ -48,6 +48,11 @@ export async function mintKey(
   const secret = [...secretBytes].map((b) => b.toString(16).padStart(2, "0")).join("");
   await new D1Storage(db).createKey(id, await sha256Hex(secret), label, kind, options);
   return { id, secret };
+}
+
+export function parseKeyKind(raw: unknown): KeyKind | null {
+  if (raw === undefined) return "ingest";
+  return raw === "ingest" || raw === "read" ? raw : null;
 }
 
 export function isIdentityMode(value: unknown): value is "anonymous" | "named" | "token" {

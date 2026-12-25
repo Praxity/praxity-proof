@@ -3,6 +3,19 @@ import type { PropsWithChildren } from "hono/jsx";
 
 export type DashboardSection = "activities" | "keys" | "settings";
 
+export function ThemeSelect() {
+  return (
+    <div class="prax-theme">
+      <label for="prax-theme">Theme</label>
+      <select id="prax-theme" name="theme">
+        <option value="auto">Auto</option>
+        <option value="light">Light</option>
+        <option value="dark">Dark</option>
+      </select>
+    </div>
+  );
+}
+
 export function Layout(props: PropsWithChildren<{
   title: string;
   current?: DashboardSection;
@@ -34,14 +47,7 @@ export function Layout(props: PropsWithChildren<{
             <a href="/privacy">Privacy notice</a>
           </nav>
           </div>
-          <div class="prax-theme">
-            <label for="prax-theme">Theme</label>
-            <select id="prax-theme" name="theme">
-              <option value="auto">Auto</option>
-              <option value="light">Light</option>
-              <option value="dark">Dark</option>
-            </select>
-          </div>
+          <ThemeSelect />
         </header>
         <main id="main" tabindex={-1}>{props.children}</main>
       </body>

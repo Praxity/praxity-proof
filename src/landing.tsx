@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Context } from "hono";
+import { ThemeSelect } from "./dashboard/ui";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
 import type { InstanceSettings } from "./storage/types";
@@ -22,14 +23,7 @@ export function Landing(props: { settings: InstanceSettings }) {
           <strong>Praxity Proof</strong>
           <div class="prax-actions">
             <a href="/dashboard">Operator access</a>
-            <div class="prax-theme">
-              <label for="prax-theme">Theme</label>
-              <select id="prax-theme" name="theme">
-                <option value="auto">Auto</option>
-                <option value="light">Light</option>
-                <option value="dark">Dark</option>
-              </select>
-            </div>
+            <ThemeSelect />
           </div>
         </header>
         <main id="main" class="prax-landing" tabindex={-1}>

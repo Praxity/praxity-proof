@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import snippetJs from "./generated/p.js.txt";
 import { cors } from "hono/cors";
-import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, readAuth } from "./auth";
+import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, parseKeyKind, readAuth } from "./auth";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
 import { clientNetwork, platformRateLimit, rateLimit } from "./ratelimit";
@@ -29,7 +29,6 @@ type Ctx = {
     identityMode: string;
   };
 };
-type KeyKind = "ingest" | "read";
 
 const app = new Hono<Ctx>();
 
@@ -136,11 +135,6 @@ async function readJson(c: Context<Ctx>): Promise<
   } catch {
     return { ok: false, error: "Request body is not valid JSON.", status: 400 };
   }
-}
-
-function parseKeyKind(raw: unknown): KeyKind | null {
-  if (raw === undefined) return "ingest";
-  return raw === "ingest" || raw === "read" ? raw : null;
 }
 
 const ingestPlatformLimit = platformRateLimit("INGEST_RATE_LIMITER", (c) => c.get("keyId"));

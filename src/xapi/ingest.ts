@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sha256Hex } from "../auth";
 import type { IngestRecord, Storage } from "../storage/types";
 import { activityName, extractColumns, extractPage, learnerIdentity, privacyRoot } from "./extract";
 import { parseStatements, type ValidStatement } from "./validate";
@@ -41,11 +42,6 @@ function statementForComparison(raw: string): string | null {
   } catch {
     return null;
   }
-}
-
-async function sha256(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
 function identityMode(value: string | undefined): IdentityMode {
@@ -128,7 +124,7 @@ function privacySafeStatement(
 }
 
 async function anonymousIdentity(keyId: string | null | undefined, identity: string): Promise<string> {
-  return `anonymous:${await sha256(`${keyId ?? "legacy"}\u0000${identity}`)}`;
+  return `anonymous:${await sha256Hex(`${keyId ?? "legacy"}\u0000${identity}`)}`;
 }
 
 async function applyIdentityPolicy(
@@ -237,7 +233,7 @@ export async function ingestStatements(
       options.keyId,
     );
     const comparison = canonicalJson(policy.statement);
-    const canonicalHash = await sha256(comparison);
+    const canonicalHash = await sha256Hex(comparison);
     const previous = candidates.get(id);
     if (previous) {
       if (previous.canonicalHash !== canonicalHash) {
