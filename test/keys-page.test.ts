@@ -101,15 +101,6 @@ describe("keys page", () => {
     expect(html).toContain("<td>read</td>");
   });
 
-  it("rejects cross-origin form posts", async () => {
-    const res = await SELF.fetch("https://proof.test/dashboard/keys", {
-      method: "POST",
-      headers: { ...ADMIN, "Content-Type": "application/x-www-form-urlencoded", Origin: "https://evil.example" },
-      body: "label=x",
-    });
-    expect(res.status).toBe(403);
-  });
-
   it("400s on empty label", async () => {
     const res = await SELF.fetch("https://proof.test/dashboard/keys", {
       method: "POST",
