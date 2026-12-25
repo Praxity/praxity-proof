@@ -41,6 +41,15 @@ type KeyFormValues = Record<KeyFormField, string>;
 const JSON_EXPORT_SIZE = 10000;
 
 export const dashboardRoutes = new Hono<Ctx>();
+
+dashboardRoutes.post("*", async (c, next) => {
+  const origin = c.req.header("Origin");
+  if (origin && origin !== new URL(c.req.url).origin) {
+    return c.text("Cross-origin form submission rejected", 403);
+  }
+  await next();
+});
+
 export { displayLabel, formatDuration, humanizeStep, median } from "./format";
 
 function parseKeyKind(raw: unknown): KeyKind | null {
@@ -310,9 +319,6 @@ dashboardRoutes.get("/settings", async (c) => {
 });
 
 dashboardRoutes.post("/settings", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const value = (name: string) => typeof form[name] === "string" ? form[name].trim() : "";
   const retentionDays = Number(value("retentionDays"));
@@ -395,9 +401,6 @@ dashboardRoutes.get("/settings/retention/confirm", async (c) => {
 });
 
 dashboardRoutes.post("/settings/retention", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   if (form.confirm !== "yes") return c.redirect("/dashboard/settings/retention/confirm", 303);
   const s = new D1Storage(c.env.DB);
@@ -781,8 +784,6 @@ dashboardRoutes.get("/keys", async (c) => {
 
 dashboardRoutes.post("/keys", async (c) => {
   const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const value = (name: KeyFormField) =>
     typeof form[name] === "string" ? form[name].trim() : "";
@@ -899,9 +900,6 @@ dashboardRoutes.get("/keys/revoke/confirm", async (c) => {
 });
 
 dashboardRoutes.post("/keys/revoke", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const id = typeof form.id === "string" ? form.id : "";
   if (!id) return c.text("Missing key id", 400);
@@ -1064,9 +1062,6 @@ dashboardRoutes.get("/learner.json", async (c) => {
 });
 
 dashboardRoutes.post("/learner/delete", async (c) => {
-  const origin = new URL(c.req.url).origin;
-  const reqOrigin = c.req.header("Origin");
-  if (reqOrigin && reqOrigin !== origin) return c.text("Cross-origin form submission rejected", 403);
   const form = await c.req.parseBody();
   const id = typeof form.id === "string" ? form.id : "";
   const iri = typeof form.iri === "string" ? form.iri : "";
