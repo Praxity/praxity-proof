@@ -2,24 +2,23 @@
 import { env } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { D1Storage } from "../src/storage/d1";
-import type { StatementRow } from "../src/storage/types";
 import { ingestStatements } from "../src/xapi/ingest";
 
-const row = (id: string, over: Partial<StatementRow> = {}): StatementRow => ({
-  id,
-  raw: `{"id":"${id}"}`,
-  verb: "http://adlnet.gov/expapi/verbs/completed",
-  activityIri: "https://example.org/act/1",
-  learnerId: null,
-  scoreRaw: 8, scoreMin: 0, scoreMax: 10, scoreScaled: 0.8,
-  success: 1, completion: 1, durationSec: 272,
-  timestamp: "2026-07-02T10:00:00.000Z",
-  stored: "2026-07-02T10:00:01.000Z",
-  registration: null,
-  step: null,
-  response: null,
-  ...over,
-});
+const IRI = "https://example.org/act/upserts";
+
+function send(input: { activity?: string; learner?: string; page?: string }) {
+  return ingestStatements(new D1Storage(env.DB), {
+    actor: { mbox: "mailto:upserts@example.org", ...(input.learner ? { name: input.learner } : {}) },
+    verb: { id: "http://adlnet.gov/expapi/verbs/experienced" },
+    object: { id: IRI, ...(input.activity ? { definition: { name: { en: input.activity } } } : {}) },
+    ...(input.page ? { context: { extensions: { "https://praxity.io/xapi/ext/page": input.page } } } : {}),
+  });
+}
+
+const stored = () => env.DB.prepare(
+  `SELECT a.name AS activity, a.page_url AS page, l.display_name AS learner
+   FROM activities a, learners l WHERE a.iri = ? AND l.identity = 'mailto:upserts@example.org'`,
+).bind(IRI).first();
 
 describe("D1Storage", () => {
   it("creates and finds keys", async () => {
@@ -30,64 +29,17 @@ describe("D1Storage", () => {
     expect(await s.findKey("nope")).toBeNull();
   });
 
-  it("upserts activities without clobbering an existing name with null", async () => {
-    const s = new D1Storage(env.DB);
-    await s.upsertActivity("https://example.org/act/1", "Fractions Quiz");
-    await s.upsertActivity("https://example.org/act/1", null);
-    const r = await env.DB.prepare("SELECT name FROM activities WHERE iri = ?")
-      .bind("https://example.org/act/1").first<{ name: string }>();
-    expect(r?.name).toBe("Fractions Quiz");
-  });
+  it("keeps stored names and page addresses until a later statement gives new ones", async () => {
+    const first = { activity: "Fractions Titel", learner: "Amara O.", page: "https://learn.example/old" };
+    await send(first);
+    expect(await stored()).toEqual(first);
 
-  it("upsertLearner returns a stable id per identity", async () => {
-    const s = new D1Storage(env.DB);
-    const a = await s.upsertLearner("mailto:amara@example.org", "Amara O.");
-    const b = await s.upsertLearner("mailto:amara@example.org", "Amara O.");
-    expect(a).toBe(b);
-  });
+    await send({});
+    expect(await stored()).toEqual(first);
 
-  it("upsertLearner preserves an existing display name when a later call passes null", async () => {
-    const s = new D1Storage(env.DB);
-    await s.upsertLearner("mailto:real-name@example.org", "Real Name");
-    await s.upsertLearner("mailto:real-name@example.org", null);
-    const r = await env.DB.prepare("SELECT display_name FROM learners WHERE identity = ?")
-      .bind("mailto:real-name@example.org").first<{ display_name: string }>();
-    expect(r?.display_name).toBe("Real Name");
-  });
-
-  it("insertStatements is idempotent per statement id", async () => {
-    const s = new D1Storage(env.DB);
-    const first = await s.insertStatements([row("11111111-1111-4111-8111-111111111111")]);
-    const second = await s.insertStatements([row("11111111-1111-4111-8111-111111111111")]);
-    expect(first).toEqual(["11111111-1111-4111-8111-111111111111"]);
-    expect(second).toEqual([]);
-    const got = await s.getStatement("11111111-1111-4111-8111-111111111111");
-    expect(got?.verb).toBe("http://adlnet.gov/expapi/verbs/completed");
-    expect(got?.scoreScaled).toBe(0.8);
-  });
-
-  it("upsertActivity lets a later non-null name correct the stored one", async () => {
-    const s = new D1Storage(env.DB);
-    await s.upsertActivity("https://example.org/act/rename", "Typo'd Titel");
-    await s.upsertActivity("https://example.org/act/rename", "Typo'd Title (fixed)");
-    const r = await env.DB.prepare("SELECT name FROM activities WHERE iri = ?")
-      .bind("https://example.org/act/rename").first<{ name: string }>();
-    expect(r?.name).toBe("Typo'd Title (fixed)");
-  });
-
-  it("upsertActivity keeps the latest non-null page_url", async () => {
-    const s = new D1Storage(env.DB);
-    const iri = "https://example.org/act/page-url";
-    await s.upsertActivity(iri, "Page URL", "https://learn.example/old");
-    await s.upsertActivity(iri, null, null);
-    let r = await env.DB.prepare("SELECT page_url FROM activities WHERE iri = ?")
-      .bind(iri).first<{ page_url: string }>();
-    expect(r?.page_url).toBe("https://learn.example/old");
-
-    await s.upsertActivity(iri, null, "https://learn.example/new");
-    r = await env.DB.prepare("SELECT page_url FROM activities WHERE iri = ?")
-      .bind(iri).first<{ page_url: string }>();
-    expect(r?.page_url).toBe("https://learn.example/new");
+    const second = { activity: "Fractions Title", learner: "Amara Okafor", page: "https://learn.example/new" };
+    await send(second);
+    expect(await stored()).toEqual(second);
   });
 
   it("returns decoded step labels from named child activities", async () => {
@@ -108,7 +60,7 @@ describe("D1Storage", () => {
       },
     ]);
 
-    await s.upsertActivity(`${parent}/steps/nameless`, null);
+    await env.DB.prepare("INSERT INTO activities (iri, name) VALUES (?, NULL)").bind(`${parent}/steps/nameless`).run();
 
     expect(await s.stepLabels(parent)).toEqual({
       "q:q2": "Question 2",

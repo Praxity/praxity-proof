@@ -183,58 +183,6 @@ export class D1Storage implements Storage {
     await this.db.prepare("UPDATE keys SET last_used_at = ? WHERE id = ?").bind(usedAt, id).run();
   }
 
-  async upsertActivity(iri: string, name: string | null, pageUrl?: string | null): Promise<void> {
-    await this.db
-      .prepare(
-        `INSERT INTO activities (iri, name, page_url) VALUES (?, ?, ?)
-         ON CONFLICT(iri) DO UPDATE SET
-           name = COALESCE(excluded.name, activities.name),
-           page_url = COALESCE(excluded.page_url, activities.page_url)`,
-      )
-      .bind(iri, name, pageUrl ?? null)
-      .run();
-  }
-
-  async upsertLearner(identity: string, displayName: string | null): Promise<string> {
-    const r = await this.db
-      .prepare(
-        `INSERT INTO learners (id, identity, display_name) VALUES (?, ?, ?)
-         ON CONFLICT(identity) DO UPDATE SET
-           display_name = COALESCE(excluded.display_name, learners.display_name)
-         RETURNING id`,
-      )
-      .bind(crypto.randomUUID(), identity, displayName)
-      .first<{ id: string }>();
-    // RETURNING always yields the surviving row's id (inserted or pre-existing).
-    return r!.id;
-  }
-
-  async insertStatements(rows: StatementRow[]): Promise<string[]> {
-    if (rows.length === 0) return [];
-    const stmt = this.db.prepare(
-      `INSERT INTO statements
-         (id, raw, verb, activity_iri, learner_id,
-          score_raw, score_min, score_max, score_scaled,
-          success, completion, duration_sec, timestamp, stored, registration,
-          step, response, key_id, canonical_hash, policy_iri, identity_mode)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT(id) DO NOTHING`,
-    );
-    const results = await this.db.batch(
-      rows.map((s) =>
-        stmt.bind(
-          s.id, s.raw, s.verb, s.activityIri, s.learnerId,
-          s.scoreRaw, s.scoreMin, s.scoreMax, s.scoreScaled,
-          s.success, s.completion, s.durationSec, s.timestamp, s.stored, s.registration,
-          s.step, s.response, s.keyId ?? null,
-          s.canonicalHash ?? null,
-          null, null,
-        ),
-      ),
-    );
-    return rows.filter((_, i) => results[i].meta.changes > 0).map((s) => s.id);
-  }
-
   async getStatement(id: string): Promise<StatementRow | null> {
     const r = await this.db
       .prepare(
@@ -641,17 +589,6 @@ export class D1Storage implements Storage {
       labels[key] = r.name;
     }
     return labels;
-  }
-
-  async startedLearners(iri: string): Promise<number> {
-    const r = await this.db
-      .prepare(
-        `SELECT COUNT(DISTINCT learner_id) AS n FROM statements
-         WHERE activity_iri = ?1 AND verb = 'http://adlnet.gov/expapi/verbs/initialized'`,
-      )
-      .bind(iri)
-      .first<{ n: number }>();
-    return r?.n ?? 0;
   }
 
   async answers(iri: string, learnerIds?: string[]): Promise<AnswerRow[]> {
