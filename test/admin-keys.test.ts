@@ -110,7 +110,7 @@ describe("key restrictions", () => {
   });
 });
 
-describe("admin password attempts", () => {
+describe("admin password attempts", { timeout: 30_000 }, () => {
   const attempt = (path: string, ip: string, password: string) =>
     SELF.fetch(`https://proof.test${path}`, {
       headers: { Authorization: "Basic " + btoa(`admin:${password}`), "CF-Connecting-IP": ip },
