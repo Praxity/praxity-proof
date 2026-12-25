@@ -166,33 +166,6 @@ async function applyIdentityPolicy(
   };
 }
 
-async function legacyShallowStatement(
-  statement: Record<string, unknown>,
-  sourceIdentity: string,
-  mode: IdentityMode,
-  keyId: string | null | undefined,
-): Promise<Record<string, unknown>> {
-  if (mode === "named") return statement;
-  if (mode === "token") {
-    const token = (((statement.actor as Record<string, unknown>).account as Record<string, unknown>).name) as string;
-    return {
-      ...statement,
-      actor: {
-        objectType: "Agent",
-        account: { homePage: "https://praxity.io/proof/token", name: token },
-      },
-    };
-  }
-  const pseudonym = await anonymousIdentity(keyId, sourceIdentity);
-  return {
-    ...statement,
-    actor: {
-      objectType: "Agent",
-      account: { homePage: "https://praxity.io/proof/anonymous", name: pseudonym.slice(10) },
-    },
-  };
-}
-
 function inActivityScope(iri: string, scope: string): boolean {
   return iri === scope || iri.startsWith(`${scope}/`);
 }
@@ -263,14 +236,6 @@ export async function ingestStatements(
       mode,
       options.keyId,
     );
-    const legacyPolicy = await applyIdentityPolicy(
-      original,
-      source.identity,
-      source.displayName,
-      mode,
-      options.keyId,
-    );
-    const legacyShallow = await legacyShallowStatement(original, source.identity, mode, options.keyId);
     const comparison = canonicalJson(policy.statement);
     const canonicalHash = await sha256(comparison);
     const previous = candidates.get(id);
@@ -286,8 +251,6 @@ export async function ingestStatements(
       canonicalHash,
       compatibilityComparisons: new Set([
         canonicalJson(original),
-        canonicalJson(legacyPolicy.statement),
-        canonicalJson(legacyShallow),
         comparison,
       ]),
       record: {
