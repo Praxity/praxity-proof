@@ -154,3 +154,11 @@ export const adminAuth: MiddlewareHandler<{ Bindings: Env }> = async (c, next) =
   if (!(await verifyAdmin(c.env, creds.pass))) return unauthorized(c);
   await next();
 };
+
+export const rejectCrossOrigin: MiddlewareHandler = async (c, next) => {
+  const origin = c.req.header("Origin");
+  if (origin && origin !== new URL(c.req.url).origin) {
+    return c.text("Cross-origin form submission rejected", 403);
+  }
+  await next();
+};

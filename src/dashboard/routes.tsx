@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { Hono } from "hono";
 import { html } from "hono/html";
-import { isIdentityMode, mintKey, parseKeyKind, type KeyKind } from "../auth";
+import { isIdentityMode, mintKey, parseKeyKind, rejectCrossOrigin, type KeyKind } from "../auth";
 import type { Env } from "../env";
 import { D1Storage } from "../storage/d1";
 import type { DayCount, FunnelStep, TimelineRow } from "../storage/types";
@@ -41,13 +41,7 @@ const JSON_EXPORT_SIZE = 10000;
 
 export const dashboardRoutes = new Hono<Ctx>();
 
-dashboardRoutes.post("*", async (c, next) => {
-  const origin = c.req.header("Origin");
-  if (origin && origin !== new URL(c.req.url).origin) {
-    return c.text("Cross-origin form submission rejected", 403);
-  }
-  await next();
-});
+dashboardRoutes.post("*", rejectCrossOrigin);
 
 
 function last14Days(perDay: DayCount[]): DayCount[] {

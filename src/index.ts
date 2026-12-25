@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import type { Context, MiddlewareHandler } from "hono";
 import snippetJs from "./generated/p.js.txt";
 import { cors } from "hono/cors";
-import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, parseKeyKind, readAuth, type AuthVariables } from "./auth";
+import { adminAuth, isIdentityMode, keyAuth, mintKey, parseBasicAuth, parseKeyKind, readAuth, rejectCrossOrigin, type AuthVariables } from "./auth";
 import type { Env } from "./env";
 import { D1Storage } from "./storage/d1";
 import { clientNetwork, platformRateLimit, rateLimit } from "./ratelimit";
@@ -43,6 +43,8 @@ app.use("/admin/*", async (c, next) => {
   await next();
   c.res.headers.set("Cache-Control", "no-store");
 });
+
+app.on(["POST", "DELETE"], "/admin/*", rejectCrossOrigin);
 
 app.use(
   "/xapi/*",

@@ -199,3 +199,20 @@ describe("rate limiting", () => {
     expect(codes).toEqual([200, 200, 200, 429, 429]);
   });
 });
+
+describe("admin requests from another website", () => {
+  it.each([
+    ["POST", "/admin/keys"],
+    ["POST", "/admin/keys/some-key/revoke"],
+    ["DELETE", "/admin/learners/some-learner"],
+  ])("refuses %s %s", async (method, path) => {
+    for (const origin of ["https://evil.example", "null"]) {
+      const res = await SELF.fetch(`https://proof.test${path}`, {
+        method,
+        headers: { ...adminHeaders, Origin: origin },
+        body: method === "POST" ? JSON.stringify({ label: "forged" }) : undefined,
+      });
+      expect(res.status).toBe(403);
+    }
+  });
+});
