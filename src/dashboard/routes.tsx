@@ -37,6 +37,8 @@ type KeyFormField =
 
 type KeyFormValues = Record<KeyFormField, string>;
 
+const JSON_EXPORT_SIZE = 10000;
+
 export const dashboardRoutes = new Hono<Ctx>();
 export { displayLabel, formatDuration, humanizeStep, median } from "./format";
 
@@ -434,6 +436,8 @@ dashboardRoutes.get("/activity", async (c) => {
   const avgPct = stats.avgScoreScaled === null ? "—" : `${Math.round(stats.avgScoreScaled * 100)}%`;
   const avgLabel = stats.avgScoreScaled === null ? "Not scored" : "Avg score";
   const medianTime = median(stats.durationsSec);
+  const jsonUrl = `/dashboard/activity.json?iri=${encodeURIComponent(iri)}`;
+  const jsonParts = Math.ceil(stats.statements / JSON_EXPORT_SIZE);
   return c.html(
     <Layout
       title={activity.name ?? activity.iri}
@@ -448,8 +452,17 @@ dashboardRoutes.get("/activity", async (c) => {
         <a href="/dashboard">← All activities</a>
         {" · "}
         <a href={`/dashboard/activity.csv?iri=${encodeURIComponent(iri)}`}>Download CSV</a>
-        {" · "}
-        <a href={`/dashboard/activity.json?iri=${encodeURIComponent(iri)}`}>Download JSON</a>
+        {jsonParts > 1 ? Array.from({ length: jsonParts }, (_, i) => (
+          <>
+            {" · "}
+            <a href={`${jsonUrl}&page=${i + 1}`}>{`Download JSON, part ${i + 1} of ${jsonParts}`}</a>
+          </>
+        )) : (
+          <>
+            {" · "}
+            <a href={jsonUrl}>Download JSON</a>
+          </>
+        )}
         {activity.pageUrl ? (
           <>
             {" · "}
@@ -901,17 +914,20 @@ dashboardRoutes.post("/keys/revoke", async (c) => {
 dashboardRoutes.get("/activity.csv", async (c) => {
   const iri = c.req.query("iri");
   if (!iri) return c.text("Missing iri parameter", 400);
-  const page = Math.max(1, Math.floor(Number(c.req.query("page")) || 1));
-  const roster = await new D1Storage(c.env.DB).listRoster(iri, 500, (page - 1) * 500);
+  const page = c.req.query("page") === undefined
+    ? null
+    : Math.max(1, Math.floor(Number(c.req.query("page")) || 1));
+  const s = new D1Storage(c.env.DB);
+  const roster = page === null ? await s.listRoster(iri, null) : await s.listRoster(iri, 500, (page - 1) * 500);
   const rows: (string | number | null)[][] = [
     ["label", "status", "score_raw", "score_max", "last_seen"],
     ...roster.map((r) => [r.label, r.completed ? "completed" : "in-progress", r.scoreRaw, r.scoreMax, r.lastSeen]),
   ];
   return c.body(toCsv(rows), 200, {
     "Content-Type": "text/csv; charset=utf-8",
-    "Content-Disposition": `attachment; filename="proof-roster-page-${page}.csv"`,
-    "X-Page": String(page),
-    "X-Has-More": String(roster.length === 500),
+    "Content-Disposition": `attachment; filename="proof-roster${page === null ? "" : `-page-${page}`}.csv"`,
+    "X-Page": String(page ?? 1),
+    "X-Has-More": String(page !== null && roster.length === 500),
   });
 });
 
@@ -919,12 +935,12 @@ dashboardRoutes.get("/activity.json", async (c) => {
   const iri = c.req.query("iri");
   if (!iri) return c.text("Missing iri parameter", 400);
   const page = Math.max(1, Math.floor(Number(c.req.query("page")) || 1));
-  const raws = await new D1Storage(c.env.DB).rawStatements(iri, 10000, (page - 1) * 10000);
+  const raws = await new D1Storage(c.env.DB).rawStatements(iri, JSON_EXPORT_SIZE, (page - 1) * JSON_EXPORT_SIZE);
   return c.body(`[${raws.join(",")}]`, 200, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Disposition": `attachment; filename="proof-statements-page-${page}.json"`,
     "X-Page": String(page),
-    "X-Has-More": String(raws.length === 10000),
+    "X-Has-More": String(raws.length === JSON_EXPORT_SIZE),
   });
 });
 

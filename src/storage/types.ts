@@ -91,6 +91,7 @@ export interface QuestionStat {
 }
 
 export interface ActivityStats {
+  statements: number;
   starts: number;
   participants: number;
   completions: number;
@@ -171,7 +172,7 @@ export interface Storage {
   listActivities(limit?: number, offset?: number, scope?: string | null): Promise<ActivitySummary[]>;
   getActivity(iri: string): Promise<{ iri: string; name: string | null; pageUrl: string | null; firstSeen: string } | null>;
   getActivityStats(iri: string): Promise<ActivityStats>;
-  listRoster(iri: string, limit?: number, offset?: number): Promise<RosterRow[]>;
+  listRoster(iri: string, limit?: number | null, offset?: number): Promise<RosterRow[]>;
   participantDropOff(iri: string): Promise<number>;
   startsPerDay(iri: string, days: number): Promise<DayCount[]>;
   stepFunnel(iri: string): Promise<FunnelStep[]>;

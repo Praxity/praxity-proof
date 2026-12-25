@@ -444,6 +444,8 @@ export class D1Storage implements Storage {
     const head = await this.db
       .prepare(
         `SELECT
+           (SELECT COUNT(*) FROM statements
+              WHERE activity_iri = ?1 OR substr(activity_iri, 1, ?3) = ?4) AS statements,
            (SELECT COUNT(*) FROM statements WHERE activity_iri = ?1 AND verb = ?2) AS starts,
            (SELECT COUNT(DISTINCT learner_id) FROM statements
               WHERE activity_iri = ?1 OR substr(activity_iri, 1, ?3) = ?4) AS participants,
@@ -457,7 +459,7 @@ export class D1Storage implements Storage {
             ) WHERE position = 1) AS avg_scaled`,
       )
       .bind(iri, V, childPrefix(iri).length, childPrefix(iri))
-      .first<{ starts: number; participants: number; completions: number; avg_scaled: number | null }>();
+      .first<{ statements: number; starts: number; participants: number; completions: number; avg_scaled: number | null }>();
     const { results } = await this.db
       .prepare(
         `SELECT duration_sec FROM (
@@ -476,6 +478,7 @@ export class D1Storage implements Storage {
       .bind(iri)
       .all<{ duration_sec: number }>();
     return {
+      statements: head?.statements ?? 0,
       starts: head?.starts ?? 0,
       participants: head?.participants ?? 0,
       completions: head?.completions ?? 0,
@@ -484,7 +487,7 @@ export class D1Storage implements Storage {
     };
   }
 
-  async listRoster(iri: string, limit = 100, offset = 0): Promise<RosterRow[]> {
+  async listRoster(iri: string, limit: number | null = 100, offset = 0): Promise<RosterRow[]> {
     const prefix = childPrefix(iri);
     const { results } = await this.db
       .prepare(
@@ -509,7 +512,7 @@ export class D1Storage implements Storage {
         iri,
         prefix.length,
         prefix,
-        Math.max(1, Math.min(500, Math.floor(limit))),
+        limit === null ? -1 : Math.max(1, Math.min(500, Math.floor(limit))),
         Math.max(0, Math.floor(offset)),
       )
       .all<Record<string, unknown>>();
