@@ -138,7 +138,7 @@ export class D1Storage implements Storage {
     const r = await this.db
       .prepare(
         `SELECT id, secret_hash, label, kind, revoked_at, activity_scope,
-                allowed_origin, last_used_at, daily_limit, identity_mode,
+                allowed_origin, identity_mode,
                 (SELECT tracking_mode FROM instance_settings WHERE id = 1) AS tracking_mode
          FROM keys WHERE id = ?`,
       )
@@ -151,8 +151,6 @@ export class D1Storage implements Storage {
         revoked_at: string | null;
         activity_scope: string | null;
         allowed_origin: string | null;
-        last_used_at: string | null;
-        daily_limit: number;
         identity_mode: string;
         tracking_mode: "notice" | "consent";
       }>();
@@ -164,8 +162,6 @@ export class D1Storage implements Storage {
       revokedAt: r.revoked_at,
       activityScope: r.activity_scope,
       allowedOrigin: r.allowed_origin,
-      lastUsedAt: r.last_used_at,
-      dailyLimit: r.daily_limit,
       identityMode: r.identity_mode,
       trackingMode: r.tracking_mode,
     } : null;
@@ -223,19 +219,17 @@ export class D1Storage implements Storage {
   async existingStatements(ids: string[]): Promise<Map<string, ExistingStatement>> {
     const out = new Map<string, ExistingStatement>();
     if (ids.length === 0) return out;
-    const stmt = this.db.prepare("SELECT id, raw, key_id, canonical_hash FROM statements WHERE id = ?");
+    const stmt = this.db.prepare("SELECT id, raw, canonical_hash FROM statements WHERE id = ?");
     const rows = await this.db.batch(ids.map((id) => stmt.bind(id)));
     for (const result of rows) {
       const row = result.results[0] as {
         id?: string;
         raw?: string;
-        key_id?: string | null;
         canonical_hash?: string | null;
       } | undefined;
       if (row?.id && row.raw) {
         out.set(row.id, {
           raw: row.raw,
-          keyId: row.key_id ?? null,
           canonicalHash: row.canonical_hash ?? null,
         });
       }

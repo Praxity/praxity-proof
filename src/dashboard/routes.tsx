@@ -49,9 +49,9 @@ dashboardRoutes.post("*", async (c, next) => {
   await next();
 });
 
-export { displayLabel, formatDuration, humanizeStep, median } from "./format";
 
-function last14Days(perDay: DayCount[], now = new Date()): DayCount[] {
+function last14Days(perDay: DayCount[]): DayCount[] {
+  const now = new Date();
   const counts = new Map(perDay.map((d) => [d.day, d.count]));
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return Array.from({ length: 14 }, (_, i) => {

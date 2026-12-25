@@ -24,7 +24,6 @@ export async function sha256Hex(input: string): Promise<string> {
 export type AuthVariables = {
   keyId: string;
   activityScope: string | null;
-  dailyLimit: number;
   identityMode: string;
 };
 type AuthCtx = { Bindings: Env; Variables: AuthVariables };
@@ -98,7 +97,6 @@ function setKeyContext(c: Parameters<MiddlewareHandler<AuthCtx>>[0], key: Awaite
   if (!key) return;
   c.set("keyId", key.id);
   c.set("activityScope", key.activityScope);
-  c.set("dailyLimit", key.dailyLimit);
   c.set("identityMode", key.identityMode);
 }
 
@@ -127,7 +125,6 @@ export const readAuth: MiddlewareHandler<AuthCtx> = async (c, next) => {
       if (!(await verifyAdmin(c.env, basic.pass))) return unauthorized(c);
       c.set("keyId", "admin");
       c.set("activityScope", null);
-      c.set("dailyLimit", Number.MAX_SAFE_INTEGER);
       c.set("identityMode", "named");
       await next();
       return;

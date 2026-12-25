@@ -17,7 +17,6 @@ type IngestOptions = {
 type IngestFailure = { ok: false; error: string; status: 400 | 403 | 409 | 429 };
 
 type Candidate = {
-  comparison: string;
   compatibilityComparisons: Set<string>;
   canonicalHash: string;
   record: IngestRecord;
@@ -243,7 +242,6 @@ export async function ingestStatements(
     }
 
     candidates.set(id, {
-      comparison,
       canonicalHash,
       compatibilityComparisons: new Set([
         canonicalJson(original),

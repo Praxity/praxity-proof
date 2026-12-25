@@ -7,8 +7,6 @@ export interface KeyRecord {
   revokedAt: string | null;
   activityScope: string | null;
   allowedOrigin: string | null;
-  lastUsedAt: string | null;
-  dailyLimit: number;
   identityMode: string;
   trackingMode: "notice" | "consent";
 }
@@ -37,7 +35,6 @@ export interface StatementRow {
 
 export interface ExistingStatement {
   raw: string;
-  keyId: string | null;
   canonicalHash: string | null;
 }
 
