@@ -212,8 +212,9 @@ app.post("/admin/keys", adminPlatformLimit, adminAuth, async (c) => {
   }
   const input = body as Record<string, unknown>;
   for (const field of ["activityScope", "allowedOrigin"]) {
-    if (input[field] != null && typeof input[field] !== "string") {
-      return c.json({ error: `${field} must be a string.`, docs: ERROR_DOCS }, 400);
+    const value = input[field];
+    if (value != null && (typeof value !== "string" || !value.trim())) {
+      return c.json({ error: `${field} must be a non-empty string.`, docs: ERROR_DOCS }, 400);
     }
   }
   const activityScope = typeof input.activityScope === "string" ? input.activityScope.trim() : null;

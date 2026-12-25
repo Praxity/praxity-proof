@@ -86,7 +86,9 @@ describe("key restrictions", () => {
     ["activityScope", 7],
     ["allowedOrigin", { origin: "https://learn.example" }],
     ["allowedOrigin", false],
-  ])("refuses a %s that is not text instead of minting an open key", async (field, value) => {
+    ["activityScope", ""],
+    ["allowedOrigin", "  "],
+  ])("refuses a %s that is not text or is blank instead of minting an open key", async (field, value) => {
     const res = await SELF.fetch("https://proof.test/admin/keys", {
       method: "POST",
       headers: { ...adminHeaders, "CF-Connecting-IP": "192.0.2.50" },
